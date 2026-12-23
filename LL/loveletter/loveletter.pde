@@ -84,10 +84,11 @@ void setup() {
   bgImg = loadImage("bg/bg.jpg");
   if (bgImg != null && bgImg.width > 0) {
     bgImg.resize(width, height);
-    addLog("✔ 成功載入背景圖 bg/bg.jpg");
+    addLog(" 成功載入背景圖 bg/bg.jpg");
   } else {
-    addLog("✘ 找不到 bg/bg.jpg（或格式不支援），使用預設絨布背景");
+    addLog("找不到 bg/bg.jpg（或格式不支援），使用預設絨布背景");
   }
+
 
   // 2. 載入 1 到 8 號角色專屬插畫 (data/cha/card_1.jpg ~ card_8.jpg)
   loadCardArt();
@@ -120,6 +121,91 @@ void loadCardArt() {
   addLog("已成功載入 " + loadedCount + " 張角色專屬插畫。");
 }
 
+// ==================== 資訊欄角色關鍵字自動上色繪製函式 ====================
+// ==================== 資訊欄角色關鍵字自動上色繪製函式 ====================
+// ==================== 資訊欄角色關鍵字自動上色繪製函式 ====================
+void drawColoredLogLine(String line, float startX, float y, color defaultColor) {
+  // 角色關鍵字（把較長或含編號的放前面，確保優先完整比對）
+  String[] keywords = {
+    "1 衛兵", "2 神父", "3 男爵", "4 皇室護衛", "5 王子", "6 國王", "7 伯爵夫人", "8 公主",
+    "皇室護衛", "伯爵夫人", "衛兵", "神父", "男爵", "王子", "國王", "公主"
+  };
+  color[] kwColors = {
+    color(135, 195, 255), // 1 衛兵：鋼鐵淺藍
+    color(210, 165, 255), // 2 神父：柔和薰衣草紫
+    color(115, 235, 165), // 3 男爵：祖母綠
+    color(80, 230, 255),  // 4 皇室護衛：冰晶青
+    color(255, 180, 95),  // 5 王子：亮橘金
+    color(255, 225, 85),  // 6 國王：耀眼金黃
+    color(255, 145, 185), // 7 伯爵夫人：珊瑚粉紅
+    color(255, 105, 140), // 8 公主：霓虹玫瑰紅
+
+    // 不含編號時的相同配色
+    color(80, 230, 255),  // 皇室護衛
+    color(255, 145, 185), // 伯爵夫人
+    color(135, 195, 255), // 衛兵
+    color(210, 165, 255), // 神父
+    color(115, 235, 165), // 男爵
+    color(255, 180, 95),  // 王子
+    color(255, 225, 85),  // 國王
+    color(255, 105, 140)  // 公主
+  };
+
+  float curX = startX;
+  int idx = 0;
+
+  while (idx < line.length()) {
+    int bestPos = -1;
+    int bestKwIdx = -1;
+
+    // 尋找接下來最早出現的角色關鍵字
+    for (int k = 0; k < keywords.length; k++) {
+      int pos = line.indexOf(keywords[k], idx);
+      if (pos != -1) {
+        if (bestPos == -1 || pos < bestPos || (pos == bestPos && keywords[k].length() > keywords[bestKwIdx].length())) {
+          bestPos = pos;
+          bestKwIdx = k;
+        }
+      }
+    }
+
+    if (bestPos == -1) {
+      // 後面沒有任何關鍵字，直接用預設顏色畫完剩餘文字
+      String rest = line.substring(idx);
+      fill(defaultColor);
+      text(rest, curX, y);
+      break;
+    }
+
+    // 1. 先畫出關鍵字前面的普通文字
+    if (bestPos > idx) {
+      String normalPart = line.substring(idx, bestPos);
+      fill(defaultColor);
+      text(normalPart, curX, y);
+      curX += textWidth(normalPart);
+    }
+
+    // 2. 再用專屬顏色畫出角色關鍵字
+    String kw = keywords[bestKwIdx];
+    fill(kwColors[bestKwIdx]);
+    text(kw, curX, y);
+    curX += textWidth(kw);
+
+    // 往後推進
+    idx = bestPos + kw.length();
+  }
+}
+
+// ==================== 新增對戰紀錄函式 ====================
+void addLog(String msg) {
+  gameLog.add(msg);
+  // 限制最多保留 200 筆紀錄，避免遊戲跑太久佔用過多記憶體
+  if (gameLog.size() > 200) {
+    gameLog.remove(0);
+  }
+  // 同時在底部 Console 印出一份方便除錯
+  println(msg);
+}
 // 逐張載入敵對角色人像 (npc/npc_1.jpg ~ npc/npc_5.jpg)
 void loadNpcAvatars() {
   int loadedNpcCount = 0;
@@ -227,7 +313,7 @@ void initGame(int numPlayers) {
   players.clear();
   players.add(new Player("你 (玩家1)", true, 0));
   for (int i = 1; i < totalPlayers; i++) {
-    players.add(new Player("電腦 " + i, false, i));
+    players.add(new Player("貴族 " + i, false, i));
   }
 
   roundStarterIndex = 0;
@@ -965,7 +1051,8 @@ void drawPlayersArea() {
   }
 }
 
-// ==================== 【新增】畫面正中間固定長條資訊欄（顯示最新兩行行動結果） ====================
+// ==================== 【新增】畫面正中間固定長條資訊欄 ====================
+// ==================== 畫面正中間固定長條資訊欄（支援角色文字變色） ====================
 void drawCenterBanner() {
   float bannerW = 840;
   float bannerH = 54;
@@ -1008,19 +1095,16 @@ void drawCenterBanner() {
   float textStartX = bannerX + 108;
 
   if (totalLogs >= 2) {
-    // 第一行：倒數第二則行動（較柔和的米白色）
-    fill(205, 190, 165);
+    // 第一行：倒數第二則行動
     textSize(13);
-    text("• " + prevLine, textStartX, bannerY + 17);
+    drawColoredLogLine("• " + prevLine, textStartX, bannerY + 17, color(205, 190, 165));
 
-    // 第二行：最新一則執行結果（亮金色醒目顯示）
-    fill(255, 220, 100);
+    // 第二行：最新一則執行結果
     textSize(14.5);
-    text("▶ " + latestLine, textStartX, bannerY + 38);
+    drawColoredLogLine("▶ " + latestLine, textStartX, bannerY + 38, color(255, 220, 100));
   } else {
-    fill(255, 220, 100);
     textSize(15);
-    text("▶ " + latestLine, textStartX, bannerY + 27);
+    drawColoredLogLine("▶ " + latestLine, textStartX, bannerY + 27, color(255, 220, 100));
   }
 }
 
@@ -1303,6 +1387,7 @@ void drawStyledCardBorder(float x, float y, float w, float h, float r, int style
 }
 
 // ==================== 可展開／收合的底部對戰歷史資訊欄 ====================
+// ==================== 可展開／收合的底部對戰歷史資訊欄（支援角色文字變色） ====================
 void drawLogArea() {
   float logTopY = isLogExpanded ? 290 : 640;
   float logH = height - logTopY;
@@ -1327,24 +1412,9 @@ void drawLogArea() {
   rect(toggleBtnX, toggleBtnY, toggleBtnW, toggleBtnH, 8);
 
   fill(btnHover ? color(40, 20, 10) : color(255, 235, 175));
-  textAlign(CENTER, CENTER);
-  textSize(13.5);
-  text(isLogExpanded ? "▼ 收合歷史紀錄" : "📜 展開歷史紀錄", toggleBtnX + toggleBtnW/2, toggleBtnY + toggleBtnH/2);
-
-  if (isLogExpanded) {
-    fill(255, 215, 100);
-    textAlign(LEFT, CENTER);
-    textSize(16);
-    text("📜 完整對戰歷史紀錄（共 " + gameLog.size() + " 筆  |  可使用滑鼠滾輪上下捲動）", 20, logTopY + 23);
-
-    stroke(212, 175, 55, 80);
-    strokeWeight(1);
-    line(20, logTopY + 44, width - 20, logTopY + 44);
-  }
-
-  fill(230, 210, 160);
   textAlign(LEFT, TOP);
   textSize(14);
+  color defaultLogColor = color(230, 210, 160);
 
   if (isLogExpanded) {
     int maxVisibleLines = 18;
@@ -1352,19 +1422,33 @@ void drawLogArea() {
     int startIdx = max(0, endIdx - maxVisibleLines);
     for (int i = startIdx; i < endIdx; i++) {
       float lineY = logTopY + 52 + (i - startIdx) * 22;
-      text((i + 1) + ". " + gameLog.get(i), 22, lineY);
+      drawColoredLogLine((i + 1) + ". " + gameLog.get(i), 22, lineY, defaultLogColor);
     }
   } else {
     int start = max(0, gameLog.size() - 5);
     for (int i = start; i < gameLog.size(); i++) {
-      text("• " + gameLog.get(i), 20, 648 + (i - start) * 20);
+      drawColoredLogLine("• " + gameLog.get(i), 20, 648 + (i - start) * 20, defaultLogColor);
     }
   }
-}
 
-void addLog(String msg) {
-  gameLog.add(msg);
-  println(msg);
+  textAlign(LEFT, TOP);
+  textSize(14);
+  color defaultLogColor = color(230, 210, 160);
+
+  if (isLogExpanded) {
+    int maxVisibleLines = 18;
+    int endIdx = max(0, gameLog.size() - logScrollOffset);
+    int startIdx = max(0, endIdx - maxVisibleLines);
+    for (int i = startIdx; i < endIdx; i++) {
+      float lineY = logTopY + 52 + (i - startIdx) * 22;
+      drawColoredLogLine((i + 1) + ". " + gameLog.get(i), 22, lineY, defaultLogColor);
+    }
+  } else {
+    int start = max(0, gameLog.size() - 5);
+    for (int i = start; i < gameLog.size(); i++) {
+      drawColoredLogLine("• " + gameLog.get(i), 20, 648 + (i - start) * 20, defaultLogColor);
+    }
+  }
 }
 
 // ==================== 資料類別定義 ====================
